@@ -29,7 +29,12 @@ mkdir -p "$HOME/.config/systemd/user"
 sed "s|%h/Projects/rgbd|$PROJECT_DIR|g" "$PROJECT_DIR/systemd/rgbd.service" > "$HOME/.config/systemd/user/rgbd.service"
 cp "$PROJECT_DIR/systemd/openrgb.service" "$HOME/.config/systemd/user/openrgb.service"
 systemctl --user daemon-reload
-systemctl --user enable --now openrgb.service rgbd.service
+if command -v openrgb >/dev/null 2>&1; then
+    systemctl --user enable --now openrgb.service || true
+else
+    systemctl --user enable openrgb.service || true
+fi
+systemctl --user enable --now rgbd.service
 
 if command -v noctalia >/dev/null 2>&1; then
     echo "==> Installing Noctalia v5 plugin (local/rgbd)..."

@@ -1,8 +1,8 @@
 id = "local/rgbd"
 name = "RGBD Control"
-version = "0.2.0"
+version = "0.2.1"
 plugin_api = 42
-author = "kirpish"
+author = "KIRPISH300ML"
 description = "Control PC ARGB lighting via rgbd-ctl and matugen"
 
 [[widget]]

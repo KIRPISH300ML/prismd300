@@ -573,8 +573,10 @@ local function renderMainView()
                             state.sync = true
                             state.themeRole = roleKey
                             state.palettePrimary = hex
+                            state.paletteSecondary = (roleKey == "primary") and state.matugenColors.secondary or state.matugenColors.primary
                             state.paletteSource = "matugen"
                             state.hue, state.sat = hexToHsv(hex)
+                            state.hue2 = hexToHsv(state.paletteSecondary)
                             render()
                             runCommand({ "rgbd-ctl", "role", roleKey }, "Theme: " .. roleKey)
                         end,
@@ -899,14 +901,14 @@ local function renderDeviceDetailView()
                     local num = tonumber(value)
                     if num then
                         state.devHue = clamp(math.floor(num + 0.5), 0, 360)
-                        dev.override_color = hsvToHex(state.devHue, state.devSat, 100)
+                        dev.override_color = hsvToHex(state.devHue, 100, 100)
                         render()
                     end
                 end,
                 onDragEnd = function(value)
                     local num = tonumber(value) or state.devHue
                     state.devHue = clamp(math.floor(num + 0.5), 0, 360)
-                    local hex = hsvToHex(state.devHue, state.devSat, 100)
+                    local hex = hsvToHex(state.devHue, 100, 100)
                     dev.override_color = hex
                     runCommand({ "rgbd-ctl", "device", devId, "color", hex }, nil)
                 end,

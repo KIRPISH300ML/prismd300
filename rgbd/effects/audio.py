@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 import logging
 import math
 import shutil
@@ -119,7 +120,19 @@ class _AudioMonitor:
                 self._level = 0.0
 
 
+    def stop(self) -> None:
+        """Terminate parec immediately on daemon shutdown."""
+        with self._lock:
+            self._last_touch = 0.0
+            if self._proc is not None:
+                try:
+                    self._proc.terminate()
+                except Exception:  # noqa: BLE001
+                    pass
+
+
 _AUDIO_MONITOR = _AudioMonitor()
+atexit.register(_AUDIO_MONITOR.stop)
 
 
 class AudioReactiveEffect(Effect):
