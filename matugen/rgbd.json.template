@@ -1,0 +1,7 @@
+{
+  "primary": "{{colors.primary.default.hex}}",
+  "secondary": "{{colors.secondary.default.hex}}",
+  "accent": "{{colors.tertiary.default.hex}}",
+  "highlight": "{{colors.error.default.hex}}",
+  "surface": "{{colors.surface.default.hex}}"
+}

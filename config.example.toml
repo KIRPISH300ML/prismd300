@@ -1,0 +1,31 @@
+[daemon]
+# Путь к Unix-сокету (пусто = $XDG_RUNTIME_DIR/rgbd.sock, fallback /tmp/rgbd-<uid>.sock)
+socket_path = ""
+fps = 20
+default_mode = "static_theme"
+default_brightness = 80
+sync_matugen = true
+log_level = "INFO"
+
+[openrgb]
+host = "127.0.0.1"
+port = 6742
+reconnect_interval = 3.0
+min_update_interval_ms = 33
+force_direct = true
+# Пустой список = все устройства; иначе фильтр по подстроке имени
+devices = []
+
+[palette]
+path = "~/.cache/rgbd/palette.json"
+poll_mtime_sec = 2.0
+fallback_primary = "#89b4fa"
+fallback_secondary = "#cba6f7"
+fallback_accent = "#f5c2e7"
+
+[effects.breathing]
+speed = 0.25
+
+[effects.rainbow]
+speed = 0.15
+spread = 0.08

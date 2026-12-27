@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rgbd"
+version = "0.1.0"
+description = "Lightweight ARGB lighting daemon and CLI for OpenRGB + matugen + Noctalia Shell"
+requires-python = ">=3.11"
+dependencies = [
+    "openrgb-python>=0.2.15",
+]
+
+[project.scripts]
+rgbd = "rgbd.daemon:main"
+rgbd-ctl = "rgbd.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["rgbd*"]

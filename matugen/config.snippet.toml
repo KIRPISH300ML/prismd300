@@ -1,0 +1,5 @@
+# Добавь этот блок в ~/.config/matugen/config.toml
+[templates.rgbd]
+input_path = "~/Projects/rgbd/matugen/rgbd.json.template"
+output_path = "~/.cache/rgbd/palette.json"
+post_hook = "rgbd-ctl reload || true"

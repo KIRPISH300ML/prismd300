@@ -1,0 +1,13 @@
+[Unit]
+Description=Lightweight ARGB Lighting Daemon (rgbd)
+After=graphical-session.target openrgb.service
+Wants=openrgb.service
+
+[Service]
+Type=simple
+ExecStart=%h/Projects/rgbd/.venv/bin/rgbd
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
