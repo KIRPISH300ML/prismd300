@@ -27,7 +27,13 @@ from rgbd.palette import (
     parse_hex_color,
     rgb_to_hex,
 )
-from rgbd.rgb_backend import BaseRGBBackend, DeviceSummary, DryRunBackend, OpenRGBBackend
+from rgbd.rgb_backend import (
+    VALID_COLOR_ORDERS,
+    BaseRGBBackend,
+    DeviceSummary,
+    DryRunBackend,
+    OpenRGBBackend,
+)
 
 logger = logging.getLogger("rgbd")
 
@@ -40,9 +46,16 @@ class DeviceOverride:
     mode: str | None = None
     brightness: int | None = None
     color: str | None = None
+    color_order: str | None = None
 
     def is_default(self) -> bool:
-        return self.enabled and self.mode is None and self.brightness is None and self.color is None
+        return (
+            self.enabled
+            and self.mode is None
+            and self.brightness is None
+            and self.color is None
+            and self.color_order is None
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -50,6 +63,7 @@ class DeviceOverride:
             "mode": self.mode,
             "brightness": self.brightness,
             "color": self.color,
+            "color_order": self.color_order,
         }
 
 
@@ -146,6 +160,11 @@ class RGBDaemon:
                         if is_valid_hex_color(entry.get("color"))
                         else None
                     ),
+                    color_order=(
+                        entry["color_order"]
+                        if entry.get("color_order") in VALID_COLOR_ORDERS and entry.get("color_order") != "rgb"
+                        else None
+                    ),
                 )
                 if not ov.is_default():
                     self._device_overrides[str(dev_id)] = ov
@@ -203,10 +222,12 @@ class RGBDaemon:
             ov_mode = ov.mode if ov else None
             ov_brightness = ov.brightness if ov else None
             ov_color = ov.color if ov else None
+            ov_order = ov.color_order if ov else None
 
             eff_mode = ov_mode or self._effect.name
             eff_brightness = 0 if not enabled else (ov_brightness if ov_brightness is not None else self._brightness)
             eff_color = ov_color or rgb_to_hex(global_palette.primary)
+            eff_order = ov_order or "rgb"
 
             entry = dev.to_dict()
             entry.update(
@@ -215,6 +236,7 @@ class RGBDaemon:
                     "override_mode": ov_mode,
                     "override_brightness": ov_brightness,
                     "override_color": ov_color,
+                    "color_order": eff_order,
                     "effective_mode": eff_mode,
                     "effective_brightness": eff_brightness,
                     "effective_color": eff_color,
@@ -298,6 +320,14 @@ class RGBDaemon:
                 ov.color = normalize_hex_color(raw)
             else:
                 return {"ok": False, "error": "Device color must be #RRGGBB or 'inherit'"}
+        elif action == "order":
+            raw = str(request.get("value", "")).strip().lower()
+            if raw in ("inherit", "default", "rgb", ""):
+                ov.color_order = None
+            elif raw in VALID_COLOR_ORDERS:
+                ov.color_order = raw
+            else:
+                return {"ok": False, "error": f"Color order must be one of: {', '.join(VALID_COLOR_ORDERS)}"}
         else:
             return {"ok": False, "error": f"Unknown device action '{action}'"}
 
@@ -504,12 +534,15 @@ class RGBDaemon:
                 elapsed = tick_start - self._start_time
                 frames: list[list[tuple[int, int, int]]] = []
                 brightnesses: list[int] = []
+                color_orders: list[str] = []
 
                 for dev in summaries:
                     ov = self._device_overrides.get(dev.id)
+                    dev_order = ov.color_order if (ov and ov.color_order) else "rgb"
                     if ov and not ov.enabled:
                         frames.append([(0, 0, 0)] * dev.leds)
                         brightnesses.append(0)
+                        color_orders.append(dev_order)
                         continue
 
                     eff = (
@@ -544,12 +577,18 @@ class RGBDaemon:
                         )
                     )
                     brightnesses.append(dev_brightness)
+                    color_orders.append(dev_order)
 
                 force_push = self._dirty
                 self._dirty = False
                 await loop.run_in_executor(
                     self._worker,
-                    lambda: self._backend.push_frames(frames, brightnesses, force=force_push),
+                    lambda: self._backend.push_frames(
+                        frames,
+                        brightnesses,
+                        color_orders=color_orders,
+                        force=force_push,
+                    ),
                 )
             elif connected and not summaries:
                 self._dirty = False

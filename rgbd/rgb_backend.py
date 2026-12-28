@@ -72,6 +72,7 @@ class BaseRGBBackend(ABC):
         frames: list[list[RGBColor]],
         brightnesses: list[int] | int,
         *,
+        color_orders: list[str] | None = None,
         force: bool = False,
     ) -> bool:
         """Send per-device RGB frames with software brightness scaling and throttling."""
@@ -79,6 +80,23 @@ class BaseRGBBackend(ABC):
     @abstractmethod
     def close(self) -> None:
         """Release any open connections."""
+
+
+VALID_COLOR_ORDERS = ("rgb", "grb", "rbg", "gbr", "brg", "bgr")
+
+
+def _remap_channels(r: int, g: int, b: int, order: str) -> RGBColor:
+    if order == "grb":
+        return (g, r, b)
+    if order == "rbg":
+        return (r, b, g)
+    if order == "gbr":
+        return (g, b, r)
+    if order == "brg":
+        return (b, r, g)
+    if order == "bgr":
+        return (b, g, r)
+    return (r, g, b)
 
 
 def _normalize_brightnesses(brightnesses: list[int] | int, count: int) -> list[int]:
@@ -103,9 +121,7 @@ class OpenRGBBackend(BaseRGBBackend):
         self._devices: list[Any] = []
         self._summaries: list[DeviceSummary] = []
         self._last_connect_attempt: float = 0.0
-        self._connected_at: float = 0.0
         self._last_device_refresh: float = 0.0
-        self._device_signature: list[tuple[str, int]] = []
         self._last_push_time: float = 0.0
         self._last_pushed: list[list[RGBColor]] | None = None
         self._warned_disconnected: bool = False
@@ -118,19 +134,14 @@ class OpenRGBBackend(BaseRGBBackend):
     def ensure_connected(self) -> bool:
         now = time.monotonic()
         if self._client is not None:
-            # OpenRGB opens its SDK port before finishing I2C/HID detection, so devices
-            # arrive progressively over several seconds. Poll fast for the first 20s
-            # after connecting, then periodically (15s) to catch late/hot-plugged devices.
-            in_startup_window = (now - self._connected_at) < 20.0
-            refresh_interval = self._config.reconnect_interval if (not self._devices or in_startup_window) else 15.0
-            if (now - self._last_device_refresh) >= refresh_interval:
+            if not self._devices and (now - self._last_device_refresh) >= self._config.reconnect_interval:
                 self._last_device_refresh = now
                 try:
                     self._client.update()
-                    if self._discover_devices():
-                        self._last_pushed = None
+                    self._discover_devices()
+                    if self._devices:
                         logger.info(
-                            "OpenRGB devices updated: %d device(s) managed",
+                            "Discovered %d OpenRGB device(s) after server startup",
                             len(self._devices),
                         )
                 except Exception as exc:  # noqa: BLE001
@@ -173,9 +184,7 @@ class OpenRGBBackend(BaseRGBBackend):
         self._client = client
         self._orgb_color_cls = ORGBColor
         self._warned_disconnected = False
-        self._connected_at = now
         self._last_device_refresh = now
-        self._device_signature = []
         self._last_pushed = None
         self._discover_devices()
         logger.info(
@@ -186,23 +195,16 @@ class OpenRGBBackend(BaseRGBBackend):
         )
         return True
 
-    def _discover_devices(self) -> bool:
-        """Sync device list from OpenRGB client; return True if devices changed."""
+    def _discover_devices(self) -> None:
         assert self._client is not None
         filters = [f.lower() for f in self._config.devices]
-        matched = [
-            dev
-            for dev in self._client.devices
-            if (not filters or any(f in dev.name.lower() for f in filters)) and len(dev.leds) > 0
-        ]
-        new_signature = [(dev.name, len(dev.leds)) for dev in matched]
-        if new_signature == self._device_signature and self._devices:
-            return False
-
         selected: list[Any] = []
         raw_entries: list[tuple[Any, int, list[str], str]] = []
 
-        for dev in matched:
+        for dev in self._client.devices:
+            if filters and not any(f in dev.name.lower() for f in filters):
+                continue
+
             active_mode = getattr(dev.modes[dev.active_mode], "name", "unknown") if dev.modes else "unknown"
             if self._config.force_direct and dev.modes:
                 direct_mode = next(
@@ -216,8 +218,12 @@ class OpenRGBBackend(BaseRGBBackend):
                     except Exception as exc:  # noqa: BLE001
                         logger.warning("Could not switch '%s' to Direct mode: %s", dev.name, exc)
 
+            led_count = len(dev.leds)
+            if led_count <= 0:
+                continue
+
             selected.append(dev)
-            raw_entries.append((dev, len(dev.leds), [z.name for z in getattr(dev, "zones", [])], active_mode))
+            raw_entries.append((dev, led_count, [z.name for z in getattr(dev, "zones", [])], active_mode))
 
         totals = Counter(dev.name for dev, _, _, _ in raw_entries)
         seen: Counter[str] = Counter()
@@ -242,8 +248,6 @@ class OpenRGBBackend(BaseRGBBackend):
 
         self._devices = selected
         self._summaries = summaries
-        self._device_signature = new_signature
-        return True
 
     def device_led_counts(self) -> list[int]:
         return [s.leds for s in self._summaries]
@@ -256,6 +260,7 @@ class OpenRGBBackend(BaseRGBBackend):
         frames: list[list[RGBColor]],
         brightnesses: list[int] | int,
         *,
+        color_orders: list[str] | None = None,
         force: bool = False,
     ) -> bool:
         if self._client is None:
@@ -267,9 +272,10 @@ class OpenRGBBackend(BaseRGBBackend):
             return True
 
         b_list = _normalize_brightnesses(brightnesses, len(frames))
+        orders = color_orders if color_orders is not None else ["rgb"] * len(frames)
         scaled: list[list[RGBColor]] = [
-            [scale_brightness(c, b) for c in dev_frame]
-            for dev_frame, b in zip(frames, b_list)
+            [_remap_channels(*scale_brightness(c, b), order) for c in dev_frame]
+            for dev_frame, b, order in zip(frames, b_list, orders)
         ]
         if not force and self._last_pushed == scaled:
             return True
@@ -300,7 +306,6 @@ class OpenRGBBackend(BaseRGBBackend):
         self._client = None
         self._devices = []
         self._summaries = []
-        self._device_signature = []
         self._last_pushed = None
 
     def close(self) -> None:
@@ -353,12 +358,14 @@ class DryRunBackend(BaseRGBBackend):
         frames: list[list[RGBColor]],
         brightnesses: list[int] | int,
         *,
+        color_orders: list[str] | None = None,
         force: bool = False,
     ) -> bool:
         b_list = _normalize_brightnesses(brightnesses, len(frames))
+        orders = color_orders if color_orders is not None else ["rgb"] * len(frames)
         scaled: list[list[RGBColor]] = [
-            [scale_brightness(c, b) for c in dev_frame]
-            for dev_frame, b in zip(frames, b_list)
+            [_remap_channels(*scale_brightness(c, b), order) for c in dev_frame]
+            for dev_frame, b, order in zip(frames, b_list, orders)
         ]
         if not force and self._last_pushed == scaled:
             return True

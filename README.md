@@ -165,7 +165,7 @@ post_hook = "rgbd-ctl reload || true"
   - **4 цветных кружка (`1`–`4`):** 4 роли вашей текущей темы `matugen` (`primary`, `secondary`, `accent`, `highlight`). Клик по любому включает `Matugen Sync` и выбирает эту роль основной.
 - **Кнопка `Devices (N/M) ›`:** открывает подменю устройств:
   - Напротив каждого устройства есть **тумблер вкл/выкл** (выключенное устройство гасится в `#000000`) и кнопка **`Tune ›`**.
-  - Внутри **`Tune ›`** можно задать индивидуальный эффект (`Global` или свой), яркость и цвет для конкретного контроллера, либо сбросить всё кнопкой **`Reset Device to Global`**.
+  - Внутри **`Tune ›`** можно задать индивидуальный эффект (`Global` или свой), яркость, цвет и порядок каналов **`Channel Order: RGB / GRB`** (полезно для материнок вроде ASRock Polychrome USB, где OpenRGB отключает аппаратный `RGSwap` в режиме `Direct`), либо сбросить всё кнопкой **`Reset Device to Global`**.
 - **Кнопка `Refresh`:** заново запрашивает состояние у демона (`rgbd-ctl status --json`) и обновляет данные в окне (полезно, если состояние менялось из терминала или перезапускался `openrgb.service`).
 
 ---
@@ -205,6 +205,7 @@ rgbd-ctl device 0 enable
 rgbd-ctl device 1 brightness 50       # или inherit
 rgbd-ctl device 1 mode breathing      # или inherit
 rgbd-ctl device 1 color "#00d4ff"     # или inherit
+rgbd-ctl device 2 order grb           # rgb | grb | rbg | gbr | brg | bgr
 rgbd-ctl device 1 reset
 
 # Остановка демона

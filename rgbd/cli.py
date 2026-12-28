@@ -81,6 +81,8 @@ def _format_status(data: dict[str, Any]) -> str:
             overrides.append(f"brightness={dev['override_brightness']}%")
         if dev.get("override_color"):
             overrides.append(f"color={dev['override_color']}")
+        if dev.get("color_order") and dev.get("color_order") != "rgb":
+            overrides.append(f"order={dev['color_order']}")
         ov_str = f" [{', '.join(overrides)}]" if overrides else ""
         lines.append(
             f"  [{dev.get('index')}] {dev.get('display_name', dev.get('name'))} "
@@ -125,14 +127,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p_dev.add_argument("target", help="Device index (e.g. 0) or id (e.g. ene_dram:0)")
     p_dev.add_argument(
         "action",
-        choices=["enable", "disable", "toggle", "brightness", "mode", "color", "reset"],
+        choices=["enable", "disable", "toggle", "brightness", "mode", "color", "order", "reset"],
         help="Action to apply to the device",
     )
     p_dev.add_argument(
         "value",
         nargs="?",
         default=None,
-        help="Value for brightness (0-100|inherit), mode (<name>|inherit), or color (#RRGGBB|inherit)",
+        help="Value for brightness (0-100|inherit), mode (<name>|inherit), color (#RRGGBB|inherit), or order (rgb|grb|...)",
     )
 
     p_sync = sub.add_parser("sync", help="Control matugen palette synchronization")

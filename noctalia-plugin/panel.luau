@@ -717,6 +717,9 @@ local function renderDevicesView()
                 if dev.override_color then
                     table.insert(metaParts, dev.override_color)
                 end
+                if dev.color_order and dev.color_order ~= "rgb" then
+                    table.insert(metaParts, string.upper(dev.color_order))
+                end
                 if #metaParts == 1 then
                     table.insert(metaParts, "global")
                 end
@@ -912,6 +915,32 @@ local function renderDeviceDetailView()
                     dev.override_color = hex
                     runCommand({ "rgbd-ctl", "device", devId, "color", hex }, nil)
                 end,
+            }),
+        }),
+
+        ui.row({ align = "center", justify = "space_between" }, {
+            ui.label({ text = "Channel Order", fontSize = 12, color = "on_surface_variant" }),
+            ui.row({ gap = 6 }, {
+                ui.button({
+                    text = "RGB",
+                    variant = ((dev.color_order or "rgb") == "rgb") and "primary" or "secondary",
+                    controlSize = "sm",
+                    onClick = function()
+                        dev.color_order = "rgb"
+                        render()
+                        runCommand({ "rgbd-ctl", "device", devId, "order", "rgb" }, nil)
+                    end,
+                }),
+                ui.button({
+                    text = "GRB",
+                    variant = (dev.color_order == "grb") and "primary" or "secondary",
+                    controlSize = "sm",
+                    onClick = function()
+                        dev.color_order = "grb"
+                        render()
+                        runCommand({ "rgbd-ctl", "device", devId, "order", "grb" }, nil)
+                    end,
+                }),
             }),
         }),
 
