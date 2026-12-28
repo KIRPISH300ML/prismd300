@@ -103,7 +103,9 @@ class OpenRGBBackend(BaseRGBBackend):
         self._devices: list[Any] = []
         self._summaries: list[DeviceSummary] = []
         self._last_connect_attempt: float = 0.0
+        self._connected_at: float = 0.0
         self._last_device_refresh: float = 0.0
+        self._device_signature: list[tuple[str, int]] = []
         self._last_push_time: float = 0.0
         self._last_pushed: list[list[RGBColor]] | None = None
         self._warned_disconnected: bool = False
@@ -116,14 +118,19 @@ class OpenRGBBackend(BaseRGBBackend):
     def ensure_connected(self) -> bool:
         now = time.monotonic()
         if self._client is not None:
-            if not self._devices and (now - self._last_device_refresh) >= self._config.reconnect_interval:
+            # OpenRGB opens its SDK port before finishing I2C/HID detection, so devices
+            # arrive progressively over several seconds. Poll fast for the first 20s
+            # after connecting, then periodically (15s) to catch late/hot-plugged devices.
+            in_startup_window = (now - self._connected_at) < 20.0
+            refresh_interval = self._config.reconnect_interval if (not self._devices or in_startup_window) else 15.0
+            if (now - self._last_device_refresh) >= refresh_interval:
                 self._last_device_refresh = now
                 try:
                     self._client.update()
-                    self._discover_devices()
-                    if self._devices:
+                    if self._discover_devices():
+                        self._last_pushed = None
                         logger.info(
-                            "Discovered %d OpenRGB device(s) after server startup",
+                            "OpenRGB devices updated: %d device(s) managed",
                             len(self._devices),
                         )
                 except Exception as exc:  # noqa: BLE001
@@ -166,7 +173,9 @@ class OpenRGBBackend(BaseRGBBackend):
         self._client = client
         self._orgb_color_cls = ORGBColor
         self._warned_disconnected = False
+        self._connected_at = now
         self._last_device_refresh = now
+        self._device_signature = []
         self._last_pushed = None
         self._discover_devices()
         logger.info(
@@ -177,16 +186,23 @@ class OpenRGBBackend(BaseRGBBackend):
         )
         return True
 
-    def _discover_devices(self) -> None:
+    def _discover_devices(self) -> bool:
+        """Sync device list from OpenRGB client; return True if devices changed."""
         assert self._client is not None
         filters = [f.lower() for f in self._config.devices]
+        matched = [
+            dev
+            for dev in self._client.devices
+            if (not filters or any(f in dev.name.lower() for f in filters)) and len(dev.leds) > 0
+        ]
+        new_signature = [(dev.name, len(dev.leds)) for dev in matched]
+        if new_signature == self._device_signature and self._devices:
+            return False
+
         selected: list[Any] = []
         raw_entries: list[tuple[Any, int, list[str], str]] = []
 
-        for dev in self._client.devices:
-            if filters and not any(f in dev.name.lower() for f in filters):
-                continue
-
+        for dev in matched:
             active_mode = getattr(dev.modes[dev.active_mode], "name", "unknown") if dev.modes else "unknown"
             if self._config.force_direct and dev.modes:
                 direct_mode = next(
@@ -200,12 +216,8 @@ class OpenRGBBackend(BaseRGBBackend):
                     except Exception as exc:  # noqa: BLE001
                         logger.warning("Could not switch '%s' to Direct mode: %s", dev.name, exc)
 
-            led_count = len(dev.leds)
-            if led_count <= 0:
-                continue
-
             selected.append(dev)
-            raw_entries.append((dev, led_count, [z.name for z in getattr(dev, "zones", [])], active_mode))
+            raw_entries.append((dev, len(dev.leds), [z.name for z in getattr(dev, "zones", [])], active_mode))
 
         totals = Counter(dev.name for dev, _, _, _ in raw_entries)
         seen: Counter[str] = Counter()
@@ -230,6 +242,8 @@ class OpenRGBBackend(BaseRGBBackend):
 
         self._devices = selected
         self._summaries = summaries
+        self._device_signature = new_signature
+        return True
 
     def device_led_counts(self) -> list[int]:
         return [s.leds for s in self._summaries]
@@ -286,6 +300,7 @@ class OpenRGBBackend(BaseRGBBackend):
         self._client = None
         self._devices = []
         self._summaries = []
+        self._device_signature = []
         self._last_pushed = None
 
     def close(self) -> None:
