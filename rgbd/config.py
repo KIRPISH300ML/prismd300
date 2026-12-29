@@ -51,6 +51,7 @@ class OpenRGBConfig:
     reconnect_interval: float = 3.0
     min_update_interval_ms: int = 33
     force_direct: bool = True
+    reset_direct_devices: list[str] = field(default_factory=lambda: ["asrock"])
     gamma: float = 1.8
     devices: list[str] = field(default_factory=list)
 
@@ -118,12 +119,15 @@ def load_config(path: Path | None = None) -> AppConfig:
     if isinstance(o := raw.get("openrgb"), dict):
         raw_devices = o.get("devices", [])
         devices = [str(item) for item in raw_devices] if isinstance(raw_devices, list) else []
+        raw_reset = o.get("reset_direct_devices", ["asrock"])
+        reset_direct = [str(item) for item in raw_reset] if isinstance(raw_reset, list) else ["asrock"]
         cfg.openrgb = OpenRGBConfig(
             host=str(o.get("host", "127.0.0.1")),
             port=_clamp_int(o.get("port", 6742), 1, 65535, 6742),
             reconnect_interval=_clamp_float(o.get("reconnect_interval", 3.0), 0.5, 60.0, 3.0),
             min_update_interval_ms=_clamp_int(o.get("min_update_interval_ms", 33), 5, 1000, 33),
             force_direct=bool(o.get("force_direct", True)),
+            reset_direct_devices=reset_direct,
             gamma=_clamp_float(o.get("gamma", 1.8), 1.0, 3.0, 1.8),
             devices=devices,
         )

@@ -13,6 +13,8 @@ port = 6742
 reconnect_interval = 3.0
 min_update_interval_ms = 33
 force_direct = true
+# Контроллеры, которым после холодного старта ПК нужен сброс Off -> Direct
+reset_direct_devices = ["asrock"]
 # Пустой список = все устройства; иначе фильтр по подстроке имени
 devices = []
 

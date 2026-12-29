@@ -211,7 +211,29 @@ class OpenRGBBackend(BaseRGBBackend):
                     (m for m in dev.modes if m.name.strip().lower() == "direct"),
                     None,
                 )
-                if direct_mode is not None and active_mode.lower() != "direct":
+                needs_reset = any(
+                    pat.lower() in dev.name.lower()
+                    for pat in self._config.reset_direct_devices
+                    if pat
+                )
+                if direct_mode is not None and needs_reset:
+                    # Some USB controllers (e.g. ASRock Polychrome) report Direct on cold boot
+                    # while still running hardware animations; Off -> Direct cleanly resets the MCU.
+                    off_mode = next(
+                        (m for m in dev.modes if m.name.strip().lower() == "off"),
+                        None,
+                    )
+                    try:
+                        if off_mode is not None:
+                            dev.set_mode(off_mode)
+                            time.sleep(0.25)
+                        dev.set_mode(direct_mode)
+                        time.sleep(0.25)
+                        active_mode = direct_mode.name
+                        logger.info("Performed cold-boot Off->Direct reset on '%s'", dev.name)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("Could not reset '%s' to Direct mode: %s", dev.name, exc)
+                elif direct_mode is not None and active_mode.lower() != "direct":
                     try:
                         dev.set_mode(direct_mode)
                         active_mode = direct_mode.name
